@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import random
+import re
 import threading
 import time
 import urllib.request
@@ -47,6 +48,141 @@ def load_dotenv_file(path: Path) -> None:
 
 
 load_dotenv_file(BASE_DIR / ".env")
+
+
+# ---------------------------------------------------------------------------
+# Vietnamese Number-to-Words & Units Normalizer (Prevents CN/EN TTS glitches!)
+# ---------------------------------------------------------------------------
+_VN_DIGITS = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"]
+
+
+def _read_3digits(n: int, full_hundreds: bool = False) -> str:
+    h = n // 100
+    t = (n % 100) // 10
+    u = n % 10
+    parts = []
+    if h > 0 or full_hundreds:
+        parts.append(f"{_VN_DIGITS[h]} trăm")
+    if t > 1:
+        parts.append(f"{_VN_DIGITS[t]} mươi")
+        if u == 1:
+            parts.append("mốt")
+        elif u == 4:
+            parts.append("tư")
+        elif u == 5:
+            parts.append("lăm")
+        elif u > 0:
+            parts.append(_VN_DIGITS[u])
+    elif t == 1:
+        parts.append("mười")
+        if u == 5:
+            parts.append("lăm")
+        elif u > 0:
+            parts.append(_VN_DIGITS[u])
+    else:
+        if u > 0:
+            if h > 0 or full_hundreds:
+                parts.append(f"linh {_VN_DIGITS[u]}")
+            else:
+                parts.append(_VN_DIGITS[u])
+    return " ".join(parts)
+
+
+def int_to_vn(n: int) -> str:
+    if n < 0:
+        return "âm " + int_to_vn(-n)
+    if n == 0:
+        return "không"
+    units = ["", "nghìn", "triệu", "tỷ"]
+    groups = []
+    while n > 0:
+        groups.append(n % 1000)
+        n //= 1000
+    parts = []
+    for i in range(len(groups) - 1, -1, -1):
+        g = groups[i]
+        if g == 0:
+            continue
+        full_h = i < len(groups) - 1
+        words = _read_3digits(g, full_hundreds=full_h)
+        if units[i]:
+            parts.append(f"{words} {units[i]}")
+        else:
+            parts.append(words)
+    return " ".join(parts)
+
+
+def decimal_str_to_vn(int_part: str, frac_part: str) -> str:
+    ip = int_to_vn(int(int_part.replace(".", "")))
+    if frac_part.startswith("0") or len(frac_part) > 2:
+        fp = " ".join(_VN_DIGITS[int(ch)] for ch in frac_part)
+    else:
+        fp = int_to_vn(int(frac_part))
+    return f"{ip} phẩy {fp}"
+
+
+def vn_speech_text(text: str) -> str:
+    """Converts numbers, decimals, dates, fractions, percentages, and units to pure Vietnamese words."""
+    if not text:
+        return text
+    s = text
+
+    # 1. Replace common math/science units first (word-bounded)
+    unit_repls = [
+        (r"°\s*[Cc]\b", " độ xê"),
+        (r"\bcm²\b|\bcm2\b", " xăng-ti-mét vuông"),
+        (r"\bdm²\b|\bdm2\b", " đề-xi-mét vuông"),
+        (r"\bm²\b|\bm2\b", " mét vuông"),
+        (r"\bkm²\b|\bkm2\b", " ki-lô-mét vuông"),
+        (r"\bcm³\b|\bcm3\b", " xăng-ti-mét khối"),
+        (r"\bdm³\b|\bdm3\b", " đề-xi-mét khối"),
+        (r"\bm³\b|\bm3\b", " mét khối"),
+        (r"\bcm\b", " xăng-ti-mét"),
+        (r"\bdm\b", " đề-xi-mét"),
+        (r"\bmm\b", " mi-li-mét"),
+        (r"\bkm\b", " ki-lô-mét"),
+        (r"\bkg\b", " ki-lô-gam"),
+        (r"%", " phần trăm"),
+    ]
+    for pat, rep in unit_repls:
+        s = re.sub(pat, rep, s)
+
+    # 2. Dates dd/mm/yyyy -> ngày ... tháng ... năm ...
+    s = re.sub(
+        r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b",
+        lambda m: f"{int_to_vn(int(m.group(1)))} tháng {int_to_vn(int(m.group(2)))} năm {int_to_vn(int(m.group(3)))}",
+        s,
+    )
+
+    # 3. Simple fractions a/b (e.g. 3/4 -> ba phần tư)
+    s = re.sub(
+        r"\b(\d{1,3})/(\d{1,3})\b",
+        lambda m: f"{int_to_vn(int(m.group(1)))} phần {int_to_vn(int(m.group(2)))}",
+        s,
+    )
+
+    # 4. Vietnamese decimals with comma (e.g. 32,85 or 1.250,5)
+    s = re.sub(
+        r"\b(\d{1,3}(?:\.\d{3})+|\d+),(\d+)\b",
+        lambda m: decimal_str_to_vn(m.group(1), m.group(2)),
+        s,
+    )
+
+    # 5. Thousands-grouped integers with dots (e.g. 3.143 or 1.200.000)
+    s = re.sub(
+        r"\b\d{1,3}(?:\.\d{3})+\b",
+        lambda m: int_to_vn(int(m.group(0).replace(".", ""))),
+        s,
+    )
+
+    # 6. Plain integers (including negative like -15)
+    s = re.sub(
+        r"(?<!\w)-?\d+\b",
+        lambda m: int_to_vn(int(m.group(0))),
+        s,
+    )
+
+    return re.sub(r"\s+", " ", s).strip()
 
 
 # ---------------------------------------------------------------------------
@@ -162,24 +298,27 @@ class StudyEngine:
             self._save_progress()
 
             ans_num = q["ans"] + 1
-            opts = q["opts"]
+            opts = [vn_speech_text(o) for o in q["opts"]]
+            q_spoken = vn_speech_text(q["q"])
+            exp_spoken = vn_speech_text(q["exp"])
+            streak_vn = int_to_vn(self.session_streak)
             if self.session_streak % 12 == 0:
                 flow_hint = (
-                    f"LƯU Ý NHỊP CHƠI (đã chơi {self.session_streak} câu): Sau khi chấm xong câu này, "
+                    f"LƯU Ý NHỊP CHƠI (đã chơi {streak_vn} câu): Sau khi chấm xong câu này, "
                     "hãy hỏi nhẹ xem Tuệ Nhi muốn chơi tiếp hay nghỉ mắt một chút nhé."
                 )
             else:
                 flow_hint = (
-                    f"LƯU Ý NHỊP CHƠI (câu thứ {self.session_streak} trong chuỗi): KHÔNG hỏi 'em có muốn chơi tiếp không'! "
-                    "Sau khi Tuệ Nhi trả lời xong câu này, khen ngắn 1 lần + giải thích 1 câu rồi gọi ngay lay_cau_do_lop5 để đố liền câu tiếp theo."
+                    f"LƯU Ý NHỊP CHƠI (câu thứ {streak_vn} trong chuỗi): KHÔNG hỏi 'em có muốn chơi tiếp không'! "
+                    "Sau khi Tuệ Nhi trả lời xong câu này, khen ngắn một lần cộng giải thích một câu rồi gọi ngay lay_cau_do_lop5 để đố liền câu tiếp theo."
                 )
             return (
-                f"[CÂU ĐỐ LỚP 5 - CHỦ ĐỀ: {q['cat_vi']}]\n"
-                f"Câu hỏi: {q['q']}\n"
-                f"Bốn lựa chọn (đọc đúng bằng tiếng Việt, KHÔNG dùng chữ A B C D):\n"
+                f"[CÂU ĐỐ LỚP NĂM - CHỦ ĐỀ: {q['cat_vi']}]\n"
+                f"Câu hỏi: {q_spoken}\n"
+                f"Bốn lựa chọn (đọc đúng bằng chữ tiếng Việt, KHÔNG dùng chữ số hay chữ cái A B C D):\n"
                 f"Một là {opts[0]}; hai là {opts[1]}; ba là {opts[2]}; bốn là {opts[3]}.\n"
                 f"(Bí mật để chấm điểm - KHÔNG đọc lộ trước khi Tuệ Nhi trả lời): "
-                f"Đáp án đúng là số {ans_num} ({opts[q['ans']]}). Giải thích ngắn: {q['exp']}\n"
+                f"Đáp án đúng là số {int_to_vn(ans_num)} ({opts[q['ans']]}). Giải thích ngắn: {exp_spoken}\n"
                 f"{flow_hint}"
             )
 
@@ -190,11 +329,12 @@ class StudyEngine:
             m = probs[chosen_idx]
             self.state["math_asked"] = int(self.state.get("math_asked", 0)) + 1
             self._save_progress()
-            steps_txt = "\n".join(m["steps"])
+            steps_txt = "\n".join(vn_speech_text(st) for st in m["steps"])
+            prob_txt = vn_speech_text(m["problem"])
             return (
-                f"[BÀI TOÁN ĐỐ LỚP 5 TỪ KHO]\n"
-                f"Đề bài: {m['problem']}\n"
-                f"(Bí mật hướng dẫn - KHÔNG đọc đáp số trước, chỉ đọc Đề bài và gợi ý Bước 1 rồi chờ Tuệ Nhi tính):\n"
+                f"[BÀI TOÁN ĐỐ LỚP NĂM TỪ KHO]\n"
+                f"Đề bài: {prob_txt}\n"
+                f"(Bí mật hướng dẫn - KHÔNG đọc đáp số trước, chỉ đọc Đề bài và gợi ý Bước một rồi chờ Tuệ Nhi tính, luôn viết số bằng chữ tiếng Việt):\n"
                 f"{steps_txt}"
             )
 
@@ -227,8 +367,8 @@ class StudyEngine:
             self._touch_streak()
             self._save_progress()
             return (
-                f"OK: +{delta} sao (tổng {self.state['stars']} sao). "
-                "Lưu ý: Chỉ báo ngắn gọn tổng số sao rồi chuyển ngay sang câu mới, "
+                f"OK: cộng {int_to_vn(delta)} sao (tổng {int_to_vn(self.state['stars'])} sao). "
+                "Lưu ý: Chỉ báo ngắn gọn tổng số sao bằng chữ tiếng Việt rồi chuyển ngay sang câu mới, "
                 "TUYỆT ĐỐI KHÔNG lặp lại lời khen như 'chính xác em' thêm lần nữa."
             )
 
@@ -236,9 +376,9 @@ class StudyEngine:
         with self.lock:
             s = self.state
             return (
-                f"Thành tích của Tuệ Nhi (Lớp 5): Tổng cộng {s['stars']} ngôi sao, "
-                f"đã học {s['streak_days']} ngày, làm {s['quiz_asked']} câu đố, "
-                f"{s['math_asked']} bài toán đố và học {s['vocab_asked']} từ tiếng Anh."
+                f"Thành tích của Tuệ Nhi (Lớp năm): Tổng cộng {int_to_vn(s['stars'])} ngôi sao, "
+                f"đã học {int_to_vn(s['streak_days'])} ngày, làm {int_to_vn(s['quiz_asked'])} câu đố, "
+                f"{int_to_vn(s['math_asked'])} bài toán đố và học {int_to_vn(s['vocab_asked'])} từ tiếng Anh."
             )
 
 
