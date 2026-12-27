@@ -2,15 +2,18 @@ name: Keep Meo Ivy MCP Alive 24/7
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
 
 jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping Render /health endpoint
+      - name: Ping Render /health (3x spaced 4m to cover GitHub cron jitter)
         run: |
-          echo "Pinging https://meo-ivy-mcp.onrender.com/health ..."
-          curl -fsS --retry 2 --max-time 30 https://meo-ivy-mcp.onrender.com/health
-          echo ""
+          for i in 1 2 3; do
+            echo "Ping #$i -> https://meo-ivy-mcp.onrender.com/health"
+            curl -fsS --retry 2 --max-time 30 https://meo-ivy-mcp.onrender.com/health || true
+            echo ""
+            if [ "$i" -lt 3 ]; then sleep 240; fi
+          done
