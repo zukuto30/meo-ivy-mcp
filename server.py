@@ -58,6 +58,7 @@ class StudyEngine:
         self.progress_path = progress_path
         self.lock = threading.Lock()
         self.state = self._load_progress()
+        self.session_streak = 0
 
     def _default_progress(self) -> Dict[str, Any]:
         return {
@@ -157,17 +158,29 @@ class StudyEngine:
             chosen_idx = self._draw_non_repeating(f"quiz_{cat}", idxs)
             q = quizzes[chosen_idx]
             self.state["quiz_asked"] = int(self.state.get("quiz_asked", 0)) + 1
+            self.session_streak += 1
             self._save_progress()
 
             ans_num = q["ans"] + 1
             opts = q["opts"]
+            if self.session_streak % 12 == 0:
+                flow_hint = (
+                    f"LƯU Ý NHỊP CHƠI (đã chơi {self.session_streak} câu): Sau khi chấm xong câu này, "
+                    "hãy hỏi nhẹ xem Tuệ Nhi muốn chơi tiếp hay nghỉ mắt một chút nhé."
+                )
+            else:
+                flow_hint = (
+                    f"LƯU Ý NHỊP CHƠI (câu thứ {self.session_streak} trong chuỗi): KHÔNG hỏi 'em có muốn chơi tiếp không'! "
+                    "Sau khi Tuệ Nhi trả lời xong câu này, khen ngắn 1 lần + giải thích 1 câu rồi gọi ngay lay_cau_do_lop5 để đố liền câu tiếp theo."
+                )
             return (
-                f"[CÂU ĐỐ LỚP 5 CHÍNH XÁC TỪ KHO - CHỦ ĐỀ: {q['cat_vi']}]\n"
+                f"[CÂU ĐỐ LỚP 5 - CHỦ ĐỀ: {q['cat_vi']}]\n"
                 f"Câu hỏi: {q['q']}\n"
-                f"Bốn lựa chọn (BẮT BUỘC đọc đúng 4 lựa chọn này bằng tiếng Việt, KHÔNG dùng chữ A B C D):\n"
+                f"Bốn lựa chọn (đọc đúng bằng tiếng Việt, KHÔNG dùng chữ A B C D):\n"
                 f"Một là {opts[0]}; hai là {opts[1]}; ba là {opts[2]}; bốn là {opts[3]}.\n"
                 f"(Bí mật để chấm điểm - KHÔNG đọc lộ trước khi Tuệ Nhi trả lời): "
-                f"Đáp án đúng là số {ans_num} ({opts[q['ans']]}). Giải thích ngắn: {q['exp']}"
+                f"Đáp án đúng là số {ans_num} ({opts[q['ans']]}). Giải thích ngắn: {q['exp']}\n"
+                f"{flow_hint}"
             )
 
     def get_random_math_problem(self) -> str:
@@ -214,9 +227,9 @@ class StudyEngine:
             self._touch_streak()
             self._save_progress()
             return (
-                f"Đã cộng {delta} ngôi sao cho Tuệ Nhi"
-                f"{' (' + ly_do + ')' if ly_do else ''}. "
-                f"Tổng số sao hiện tại của Tuệ Nhi là {self.state['stars']} sao!"
+                f"OK: +{delta} sao (tổng {self.state['stars']} sao). "
+                "Lưu ý: Chỉ báo ngắn gọn tổng số sao rồi chuyển ngay sang câu mới, "
+                "TUYỆT ĐỐI KHÔNG lặp lại lời khen như 'chính xác em' thêm lần nữa."
             )
 
     def get_stats(self) -> str:
