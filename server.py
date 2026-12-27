@@ -11,6 +11,7 @@ import os
 import random
 import threading
 import time
+import urllib.request
 from datetime import date
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -336,19 +337,28 @@ def dispatch_jsonrpc(engine: StudyEngine, rpc: Dict[str, Any]) -> Optional[Dict[
 
     if method == "tools/call":
         tname = params.get("name", "")
-        args = params.get("arguments") or {}
+        raw_args = params.get("arguments")
+        if isinstance(raw_args, str):
+            try:
+                args = json.loads(raw_args) if raw_args.strip() else {}
+            except Exception:
+                args = {}
+        elif isinstance(raw_args, dict):
+            args = raw_args
+        else:
+            args = {}
         log.info("Tool call -> %s(%s)", tname, json.dumps(args, ensure_ascii=False))
         runtime_status["calls_handled"] += 1
         runtime_status["last_tool"] = tname
         try:
             if tname == "lay_cau_do_lop5":
-                text = engine.get_random_quiz(args.get("chu_de", "ngau_nhien"))
+                text = engine.get_random_quiz(args.get("chu_de") or "ngau_nhien")
             elif tname == "lay_bai_toan_tu_luan":
                 text = engine.get_random_math_problem()
             elif tname == "lay_tu_tieng_anh":
-                text = engine.get_random_vocab(args.get("cap_do", "ngau_nhien"))
+                text = engine.get_random_vocab(args.get("cap_do") or "ngau_nhien")
             elif tname == "cong_sao_tue_nhi":
-                text = engine.add_stars(args.get("so_sao", 1), args.get("ly_do", ""))
+                text = engine.add_stars(args.get("so_sao") or 1, args.get("ly_do") or "")
             elif tname == "xem_thanh_tich_tue_nhi":
                 text = engine.get_stats()
             else:
@@ -485,6 +495,26 @@ async def run_mcp_client(engine: StudyEngine, endpoint: str) -> None:
             backoff = min(30, backoff * 2)
 
 
+async def self_keepalive_loop() -> None:
+    """Ping Render external /health every 8 minutes so free tier never idles out at 15 min."""
+    ext_url = os.environ.get("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
+    if not ext_url:
+        return
+    health_url = f"{ext_url}/health"
+    log.info("Self-keepalive enabled every 8m -> %s", health_url)
+    while True:
+        await asyncio.sleep(480)
+        try:
+            def _ping():
+                req = urllib.request.Request(health_url, headers={"User-Agent": "meo-ivy-keepalive"})
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    return r.status
+            code = await asyncio.to_thread(_ping)
+            log.info("Self-keepalive ping OK (%s)", code)
+        except Exception as e:
+            log.warning("Self-keepalive ping warning: %s", e)
+
+
 async def main() -> None:
     engine = StudyEngine(DATA_PATH, PROGRESS_PATH)
     port = int(os.environ.get("PORT", "7860"))
@@ -494,10 +524,10 @@ async def main() -> None:
     if not endpoint or "DAN_TOKEN" in endpoint:
         runtime_status["error"] = "Chưa cấu hình MCP_ENDPOINT (wss://api.xiaozhi.me/mcp/?token=...)"
         log.error("CHƯA CÓ MCP_ENDPOINT! Hãy dán đường link từ xiaozhi.me -> Mở rộng -> Điểm cuối MCP vào file .env (hoặc Secret trên cloud).")
-        # Keep health server alive so cloud container doesn't crash-loop while user adds Secret!
         while True:
             await asyncio.sleep(60)
     else:
+        asyncio.create_task(self_keepalive_loop())
         await run_mcp_client(engine, endpoint)
 
 
