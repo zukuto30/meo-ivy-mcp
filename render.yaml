@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: meo-ivy-mcp
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "7860"
+      - key: MCP_ENDPOINT
+        sync: false
