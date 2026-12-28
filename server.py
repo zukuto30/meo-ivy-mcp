@@ -166,7 +166,7 @@ class StudyEngine:
             else:
                 flow_hint = (
                     f"LƯU Ý NHỊP CHƠI (câu thứ {self.session_streak} trong chuỗi): KHÔNG hỏi 'em có muốn chơi tiếp không'! "
-                    "Sau khi Tuệ Nhi trả lời xong câu này, khen ngắn 1 lần + giải thích 1 câu rồi gọi ngay lay_cau_do_lop5 để đố liền câu tiếp theo."
+                    "Sau khi Tuệ Nhi trả lời xong câu này, xác nhận ngắn 1 câu + giải thích 1 câu rồi gọi ngay lay_cau_do_lop5 để đố liền câu tiếp theo."
                 )
             return (
                 f"[CÂU ĐỐ LỚP 5 - CHỦ ĐỀ: {q['cat_vi']}]\n"
@@ -213,41 +213,21 @@ class StudyEngine:
             else:
                 flow_hint = (
                     f"LƯU Ý NHỊP HỌC (từ thứ {self.vocab_streak}): KHÔNG hỏi 'em có muốn học tiếp không' sau mỗi từ! "
-                    "Xong từ này thì khen ngắn 1 lần, cộng 1 sao rồi gọi ngay lay_tu_tieng_anh dạy liền từ tiếp theo."
+                    "Xong từ này thì gọi ngay lay_tu_tieng_anh chuyển liền sang từ tiếp theo."
                 )
 
             return (
                 f"[THẺ TỪ TIẾNG ANH LỚP 5 - MỨC {c['lv']}]\n"
-                f"Từ tiếng Anh: {c['w']} (loại từ: {c['pos']})\n"
-                f"Nghĩa tiếng Việt đúng: {correct_vi}\n"
+                f"Từ cần học: {c['w']} (loại từ: {c['pos']})\n"
+                f"Nghĩa tiếng Việt: {correct_vi}\n"
                 f"Gợi ý ngữ cảnh: {c['ex']}\n"
-                f"3 lựa chọn nghĩa tiếng Việt (nếu muốn đố nghĩa): Một là {choices[0]}; hai là {choices[1]}; ba là {choices[2]}.\n"
-                f"(Đáp án đúng: số {ans_num} - {correct_vi}).\n"
-                f"CÁCH DẠY NHẸ NHÀNG LỚP 5: Đọc rõ từ '{c['w']}' + đặt 1 câu ví dụ SIÊU NGẮN 3-5 từ trình độ lớp 5 (KHÔNG dùng câu dài khó). "
-                f"Có thể cho Tuệ Nhi đọc theo từ '{c['w']}' 1 lần HOẶC chọn nghĩa tiếng Việt (1, 2, 3). "
-                f"LƯU Ý CHỐNG KẸT: Nếu bé đọc theo mà micro nghe gần đúng hoặc hơi lệch chữ Việt thì vẫn khen bé đọc cố gắng, cộng 1 sao rồi chuyển sang từ tiếp theo, TUYỆT ĐỐI KHÔNG bắt đọc đi đọc lại quá 1 lần!\n"
+                f"CÁCH DẠY & ĐÁNH GIÁ TỪ CẦN HỌC QUA CÂU NGẮN (BẮT BUỘC): "
+                f"1) Đọc rõ từ '{c['w']}' + nghĩa tiếng Việt, rồi đặt 1 CÂU TIẾNG ANH SIÊU NGẮN 3-5 từ chứa từ '{c['w']}' (chuẩn lớp 5) và mời Tuệ Nhi đọc cả câu ngắn đó (đọc cả câu ngắn giúp micro nhận diện tiếng Anh chính xác). "
+                f"2) ĐÁNH GIÁ THẬT SỰ TỪ '{c['w']}': Kiểm tra xem từ '{c['w']}' trong câu bé vừa đọc có đúng không — KHÔNG khen bừa khi từ sai hoặc bị méo hẳn! "
+                f"Nếu đúng: nhận xét ngắn gọn rồi chuyển sang từ tiếp theo. "
+                f"Nếu từ '{c['w']}' sai hoặc bị nhận nhầm sang từ khác: chỉ rõ từ '{c['w']}' bị lệch, đọc chậm mẫu lại 1 lần rồi cho bé đọc lại câu ngắn tối đa 1 lần nữa rồi đi tiếp (không kẹt vòng lặp). "
+                f"KHÔNG cộng sao, KHÔNG thêm 'meo~'.\n"
                 f"{flow_hint}"
-            )
-
-    def add_stars(self, so_sao: int = 1, ly_do: str = "") -> str:
-        with self.lock:
-            delta = max(1, min(10, int(so_sao)))
-            self.state["stars"] = int(self.state.get("stars", 0)) + delta
-            self._touch_streak()
-            self._save_progress()
-            return (
-                f"OK: +{delta} sao (tổng {self.state['stars']} sao). "
-                "Lưu ý: Chỉ báo ngắn gọn tổng số sao rồi chuyển ngay sang câu mới, "
-                "TUYỆT ĐỐI KHÔNG lặp lại lời khen như 'chính xác em' thêm lần nữa."
-            )
-
-    def get_stats(self) -> str:
-        with self.lock:
-            s = self.state
-            return (
-                f"Thành tích của Tuệ Nhi (Lớp 5): Tổng cộng {s['stars']} ngôi sao, "
-                f"đã học {s['streak_days']} ngày, chơi {s['quiz_asked']} câu đố vui "
-                f"và học {s['vocab_asked']} từ tiếng Anh."
             )
 
 
@@ -280,35 +260,19 @@ TOOLS_SCHEMA = [
     {
         "name": "lay_tu_tieng_anh",
         "description": (
-            "Lấy NGẪU NHIÊN KHÔNG LẶP 1 từ vựng Tiếng Anh chuẩn Oxford A1-A2 kèm 3 lựa chọn nghĩa tiếng Việt cho Tuệ Nhi học. "
-            "BẮT BUỘC gọi công cụ này mỗi khi Tuệ Nhi nói muốn học tiếng Anh, học từ mới, hoặc 'từ tiếp theo đi'."
+            "Lấy NGẪU NHIÊN KHÔNG LẶP 1 từ vựng Tiếng Anh chuẩn Oxford A1-A2 cho Tuệ Nhi luyện phát âm qua câu ngắn. "
+            "BẮT BUỘC gọi công cụ này mỗi khi Tuệ Nhi luyện từ đơn, học từ mới, hoặc 'từ tiếp theo đi'."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "cap_do": {
                     "type": "string",
-                    "description": "Cấp độ từ vựng: 'A1' (cơ bản), 'A2' (nâng cao lớp 5), hoặc 'ngau_nhien'.",
+                    "description": "Cấp độ từ vựng: 'A1' (cơ bản lớp 5 - ưu tiên), 'A2', hoặc 'ngau_nhien'.",
                     "enum": ["ngau_nhien", "A1", "A2"],
                 }
             },
         },
-    },
-    {
-        "name": "cong_sao_tue_nhi",
-        "description": "Cộng sao thưởng thật vào bảng thành tích của Tuệ Nhi mỗi khi em trả lời đúng câu hỏi hoặc hoàn thành bài học.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "so_sao": {"type": "integer", "description": "Số sao thưởng (thường là 1 hoặc 2).", "default": 1},
-                "ly_do": {"type": "string", "description": "Lý do thưởng sao ngắn gọn."},
-            },
-        },
-    },
-    {
-        "name": "xem_thanh_tich_tue_nhi",
-        "description": "Xem tổng số sao, số ngày học và số câu Tuệ Nhi đã làm được.",
-        "inputSchema": {"type": "object", "properties": {}},
     },
 ]
 
@@ -370,10 +334,6 @@ def dispatch_jsonrpc(engine: StudyEngine, rpc: Dict[str, Any]) -> Optional[Dict[
                 text = engine.get_random_quiz(args.get("chu_de") or "ngau_nhien")
             elif tname == "lay_tu_tieng_anh":
                 text = engine.get_random_vocab(args.get("cap_do") or "ngau_nhien")
-            elif tname == "cong_sao_tue_nhi":
-                text = engine.add_stars(args.get("so_sao") or 1, args.get("ly_do") or "")
-            elif tname == "xem_thanh_tich_tue_nhi":
-                text = engine.get_stats()
             else:
                 return {
                     "jsonrpc": "2.0",
@@ -435,7 +395,7 @@ def start_health_server(engine: StudyEngine, port: int) -> None:
             <h2 style="margin:0 0 6px">🐱 Mèo Ivy MCP Server · Bé Tuệ Nhi (Lớp 5)</h2>
             <p style="margin:0 0 12px;font-weight:700">{status_badge}</p>{err_line}
             <div class="grid">
-              <div class="box"><div class="num">⭐ {s['stars']}</div><div class="lbl">Tổng sao</div></div>
+              <div class="box"><div class="num">{s['quiz_asked'] + s['vocab_asked']}</div><div class="lbl">Bài đã học</div></div>
               <div class="box"><div class="num">{runtime_status['calls_handled']}</div><div class="lbl">Lượt gọi MCP</div></div>
               <div class="box"><div class="num">{c['quiz_total'] + c['vocab_en']}</div><div class="lbl">Kho bài sạch</div></div>
             </div>
