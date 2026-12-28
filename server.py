@@ -223,9 +223,9 @@ class StudyEngine:
                 f"Gợi ý ngữ cảnh: {c['ex']}\n"
                 f"CÁCH DẠY & ĐÁNH GIÁ TỪ CẦN HỌC QUA CÂU NGẮN (BẮT BUỘC): "
                 f"1) Đọc rõ từ '{c['w']}' + nghĩa tiếng Việt, rồi đặt 1 CÂU TIẾNG ANH SIÊU NGẮN 3-5 từ chứa từ '{c['w']}' (chuẩn lớp 5) và mời Tuệ Nhi đọc cả câu ngắn đó (đọc cả câu ngắn giúp micro nhận diện tiếng Anh chính xác). "
-                f"2) ĐÁNH GIÁ THẬT SỰ TỪ '{c['w']}': Kiểm tra xem từ '{c['w']}' trong câu bé vừa đọc có đúng không — KHÔNG khen bừa khi từ sai hoặc bị méo hẳn! "
-                f"Nếu đúng: nhận xét ngắn gọn rồi chuyển sang từ tiếp theo. "
-                f"Nếu từ '{c['w']}' sai hoặc bị nhận nhầm sang từ khác: chỉ rõ từ '{c['w']}' bị lệch, đọc chậm mẫu lại 1 lần rồi cho bé đọc lại câu ngắn tối đa 1 lần nữa rồi đi tiếp (không kẹt vòng lặp). "
+                f"2) ĐÁNH GIÁ THẬT SỰ & CHỈ ĐÍCH DANH TỪ SAI: So sánh đúng chữ bé vừa đọc với từ '{c['w']}' — KHÔNG khen bừa và KHÔNG nói chung chung kiểu 'chưa đúng lắm'! "
+                f"Nếu đúng: xác nhận ngắn gọn rồi chuyển sang từ tiếp theo. "
+                f"Nếu từ '{c['w']}' bị đọc lệch thành từ khác (ví dụ cần đọc 'kind' nhưng máy nghe thành 'sky'): BẮT BUỘC nói rõ cặp đối chiếu theo mẫu '{c['w']} chứ không phải [từ sai bé vừa đọc]' (ví dụ: 'Em đọc thành sky rồi, từ đúng là kind chứ không phải sky nhé!'), đọc chậm mẫu '{c['w']}' 1 lần rồi cho bé đọc lại câu ngắn tối đa 1 lần nữa rồi đi tiếp. "
                 f"KHÔNG cộng sao, KHÔNG thêm 'meo~'.\n"
                 f"{flow_hint}"
             )
