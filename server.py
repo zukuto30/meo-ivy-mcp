@@ -59,6 +59,7 @@ class StudyEngine:
         self.lock = threading.Lock()
         self.state = self._load_progress()
         self.session_streak = 0
+        self.vocab_streak = 0
 
     def _default_progress(self) -> Dict[str, Any]:
         return {
@@ -127,9 +128,6 @@ class StudyEngine:
                 "random": "ngau_nhien",
                 "bất kỳ": "ngau_nhien",
                 "ngẫu nhiên": "ngau_nhien",
-                "toán": "toan",
-                "toan_hoc": "toan",
-                "math": "toan",
                 "khoa học": "khoa_hoc",
                 "khtn": "khoa_hoc",
                 "science": "khoa_hoc",
@@ -140,16 +138,13 @@ class StudyEngine:
                 "văn": "tieng_viet",
                 "tiếng anh": "tieng_anh",
                 "english": "tieng_anh",
-                "đố vui": "do_vui_tong_hop",
-                "do_vui": "do_vui_tong_hop",
+                "đố vui": "ngau_nhien",
+                "do_vui": "ngau_nhien",
             }
             cat = aliases.get(key, key)
             quizzes = self.data["quiz"]
 
-            if cat == "do_vui_tong_hop":
-                # General knowledge (Science, Geo, History, Vietnamese, English - excluding pure math drills)
-                idxs = [i for i, q in enumerate(quizzes) if q["cat"] != "toan"]
-            elif cat in ("toan", "khoa_hoc", "dia_ly", "lich_su", "tieng_viet", "tieng_anh"):
+            if cat in ("khoa_hoc", "dia_ly", "lich_su", "tieng_viet", "tieng_anh"):
                 idxs = [i for i, q in enumerate(quizzes) if q["cat"] == cat]
             else:
                 cat = "ngau_nhien"
@@ -183,21 +178,6 @@ class StudyEngine:
                 f"{flow_hint}"
             )
 
-    def get_random_math_problem(self) -> str:
-        with self.lock:
-            probs = self.data["math"]
-            chosen_idx = self._draw_non_repeating("math", list(range(len(probs))))
-            m = probs[chosen_idx]
-            self.state["math_asked"] = int(self.state.get("math_asked", 0)) + 1
-            self._save_progress()
-            steps_txt = "\n".join(m["steps"])
-            return (
-                f"[BÀI TOÁN ĐỐ LỚP 5 TỪ KHO]\n"
-                f"Đề bài: {m['problem']}\n"
-                f"(Bí mật hướng dẫn - KHÔNG đọc đáp số trước, chỉ đọc Đề bài và gợi ý Bước 1 rồi chờ Tuệ Nhi tính):\n"
-                f"{steps_txt}"
-            )
-
     def get_random_vocab(self, cap_do: str = "ngau_nhien") -> str:
         with self.lock:
             lv = (cap_do or "ngau_nhien").strip().upper()
@@ -211,13 +191,44 @@ class StudyEngine:
             chosen_idx = self._draw_non_repeating(bucket, idxs)
             c = cards[chosen_idx]
             self.state["vocab_asked"] = int(self.state.get("vocab_asked", 0)) + 1
+            self.vocab_streak += 1
             self._save_progress()
+
+            # Build 3 Vietnamese meaning choices so Tuệ Nhi can answer in Vietnamese (100% ASR-accurate)
+            correct_vi = c["vi"].strip()
+            other_meanings = list({
+                x["vi"].strip() for i, x in enumerate(cards)
+                if i != chosen_idx and x["vi"].strip().lower() != correct_vi.lower()
+            })
+            distractors = random.sample(other_meanings, min(2, len(other_meanings)))
+            choices = [correct_vi] + distractors
+            random.shuffle(choices)
+            ans_num = choices.index(correct_vi) + 1
+
+            if self.vocab_streak % 8 == 0:
+                flow_hint = (
+                    f"LƯU Ý NHỊP HỌC (đã học {self.vocab_streak} từ): Sau khi hoàn thành từ này, "
+                    "hỏi nhẹ Tuệ Nhi muốn học thêm từ mới hay nghỉ tay một chút nhé."
+                )
+            else:
+                flow_hint = (
+                    f"LƯU Ý NHỊP HỌC (từ thứ {self.vocab_streak}): KHÔNG hỏi 'em có muốn học tiếp không' sau mỗi từ! "
+                    "Xong từ này thì khen ngắn 1 lần, cộng 1 sao rồi gọi ngay lay_tu_tieng_anh dạy liền từ tiếp theo."
+                )
+
             return (
                 f"[THẺ TỪ TIẾNG ANH LỚP 5 - MỨC {c['lv']}]\n"
                 f"Từ tiếng Anh: {c['w']} (loại từ: {c['pos']})\n"
-                f"Nghĩa tiếng Việt: {c['vi']}\n"
-                f"Giải thích / ví dụ: {c['ex']}\n"
-                f"Hướng dẫn: Đọc rõ từ '{c['w']}', nói nghĩa tiếng Việt, đặt 1 câu ví dụ thật ngắn dễ hiểu rồi rủ Tuệ Nhi đọc lại."
+                f"Nghĩa tiếng Việt đúng: {correct_vi}\n"
+                f"Ví dụ tiếng Anh: {c['ex']}\n"
+                f"3 lựa chọn nghĩa tiếng Việt để đố bé (bé trả lời bằng tiếng Việt để micro nhận chuẩn 100%):\n"
+                f"Một là {choices[0]}; hai là {choices[1]}; ba là {choices[2]}.\n"
+                f"(Bí mật chấm điểm: Đáp án đúng là số {ans_num} - {correct_vi}).\n"
+                f"CÁCH DẠY CHỐNG LỖI MICRO TIẾNG VIỆT (BẮT BUỘC): "
+                f"1) Đọc rõ từ '{c['w']}' 2 lần + đọc 1 câu ví dụ ngắn, rồi đố Tuệ Nhi chọn nghĩa tiếng Việt (Một là..., hai là..., ba là...) để bé trả lời bằng tiếng Việt. "
+                f"2) TUYỆT ĐỐI KHÔNG bắt bé đọc lặp lại tiếng Anh để chấm điểm vì micro loa chỉ nhận diện tiếng Việt (bé đọc tiếng Anh sẽ bị micro ghi thành chữ tiếng Việt méo). "
+                f"Nếu bé tự đọc theo tiếng Anh mà micro ghi ra chữ tiếng Việt gần âm/khó hiểu, hãy hiểu là bé đã đọc theo tốt, khen ngay và chuyển bước kế tiếp, KHÔNG bao giờ bảo bé đọc sai hay bắt đọc lại!\n"
+                f"{flow_hint}"
             )
 
     def add_stars(self, so_sao: int = 1, ly_do: str = "") -> str:
@@ -237,8 +248,8 @@ class StudyEngine:
             s = self.state
             return (
                 f"Thành tích của Tuệ Nhi (Lớp 5): Tổng cộng {s['stars']} ngôi sao, "
-                f"đã học {s['streak_days']} ngày, làm {s['quiz_asked']} câu đố, "
-                f"{s['math_asked']} bài toán đố và học {s['vocab_asked']} từ tiếng Anh."
+                f"đã học {s['streak_days']} ngày, chơi {s['quiz_asked']} câu đố vui "
+                f"và học {s['vocab_asked']} từ tiếng Anh."
             )
 
 
@@ -249,7 +260,8 @@ TOOLS_SCHEMA = [
     {
         "name": "lay_cau_do_lop5",
         "description": (
-            "Lấy NGẪU NHIÊN KHÔNG LẶP 1 câu hỏi trắc nghiệm 4 đáp án chuẩn Lớp 5 cho bé Tuệ Nhi. "
+            "Lấy NGẪU NHIÊN KHÔNG LẶP 1 câu đố vui trắc nghiệm 4 đáp án chuẩn Lớp 5 cho bé Tuệ Nhi "
+            "(Khoa học, Địa lý, Lịch sử, Tiếng Việt, Tiếng Anh). "
             "BẮT BUỘC gọi công cụ này MỖI KHI Tuệ Nhi muốn chơi đố vui, trắc nghiệm, hoặc nói 'câu tiếp đi' / 'đố nữa đi'. "
             "Không bao giờ tự bịa câu hỏi khi có thể gọi công cụ này."
         ),
@@ -259,27 +271,19 @@ TOOLS_SCHEMA = [
                 "chu_de": {
                     "type": "string",
                     "description": (
-                        "Chủ đề muốn đố: 'do_vui' (Khoa học, Địa lý, Lịch sử, Tiếng Việt, Tiếng Anh - khuyên dùng khi bé nói 'đố vui'), "
-                        "'toan' (Toán lớp 5), 'khoa_hoc', 'dia_ly', 'lich_su', 'tieng_viet', 'tieng_anh', hoặc 'ngau_nhien' (trộn tất cả)."
+                        "Chủ đề muốn đố: 'do_vui' / 'ngau_nhien' (trộn Khoa học, Địa lý, Lịch sử, Tiếng Việt, Tiếng Anh), "
+                        "hoặc chọn riêng 'khoa_hoc', 'dia_ly', 'lich_su', 'tieng_viet', 'tieng_anh'."
                     ),
-                    "enum": ["ngau_nhien", "do_vui", "toan", "khoa_hoc", "dia_ly", "lich_su", "tieng_viet", "tieng_anh"],
+                    "enum": ["ngau_nhien", "do_vui", "khoa_hoc", "dia_ly", "lich_su", "tieng_viet", "tieng_anh"],
                 }
             },
         },
     },
     {
-        "name": "lay_bai_toan_tu_luan",
-        "description": (
-            "Lấy NGẪU NHIÊN KHÔNG LẶP 1 bài toán đố giải từng bước Lớp 5 cho Tuệ Nhi. "
-            "Gọi công cụ này khi Tuệ Nhi muốn làm bài toán đố hoặc luyện giải toán tư duy."
-        ),
-        "inputSchema": {"type": "object", "properties": {}},
-    },
-    {
         "name": "lay_tu_tieng_anh",
         "description": (
-            "Lấy NGẪU NHIÊN KHÔNG LẶP 1 từ vựng Tiếng Anh chuẩn Oxford A1-A2 cho Tuệ Nhi học. "
-            "BẮT BUỘC gọi công cụ này mỗi khi Tuệ Nhi nói muốn học từ mới hoặc 'từ tiếp theo đi'."
+            "Lấy NGẪU NHIÊN KHÔNG LẶP 1 từ vựng Tiếng Anh chuẩn Oxford A1-A2 kèm 3 lựa chọn nghĩa tiếng Việt cho Tuệ Nhi học. "
+            "BẮT BUỘC gọi công cụ này mỗi khi Tuệ Nhi nói muốn học tiếng Anh, học từ mới, hoặc 'từ tiếp theo đi'."
         ),
         "inputSchema": {
             "type": "object",
@@ -366,8 +370,6 @@ def dispatch_jsonrpc(engine: StudyEngine, rpc: Dict[str, Any]) -> Optional[Dict[
         try:
             if tname == "lay_cau_do_lop5":
                 text = engine.get_random_quiz(args.get("chu_de") or "ngau_nhien")
-            elif tname == "lay_bai_toan_tu_luan":
-                text = engine.get_random_math_problem()
             elif tname == "lay_tu_tieng_anh":
                 text = engine.get_random_vocab(args.get("cap_do") or "ngau_nhien")
             elif tname == "cong_sao_tue_nhi":
@@ -437,11 +439,11 @@ def start_health_server(engine: StudyEngine, port: int) -> None:
             <div class="grid">
               <div class="box"><div class="num">⭐ {s['stars']}</div><div class="lbl">Tổng sao</div></div>
               <div class="box"><div class="num">{runtime_status['calls_handled']}</div><div class="lbl">Lượt gọi MCP</div></div>
-              <div class="box"><div class="num">{c['quiz_total'] + c['math_step_problems'] + c['vocab_en']}</div><div class="lbl">Kho bài sạch</div></div>
+              <div class="box"><div class="num">{c['quiz_total'] + c['vocab_en']}</div><div class="lbl">Kho bài sạch</div></div>
             </div>
             <p style="font-size:13px;color:#cbd5e1;margin:0">
-              Kho dữ liệu: <b>{c['quiz_total']}</b> câu đố & Toán trắc nghiệm ·
-              <b>{c['math_step_problems']}</b> bài toán đố · <b>{c['vocab_en']}</b> từ Tiếng Anh A1–A2.
+              Kho dữ liệu: <b>{c['quiz_total']}</b> câu đố vui lớp 5 ·
+              <b>{c['vocab_en']}</b> từ Tiếng Anh A1–A2.
               Công cụ gọi gần nhất: <code>{runtime_status['last_tool'] or 'chưa gọi'}</code>.
             </p></div></body></html>""".encode("utf-8")
             self.send_response(200)
