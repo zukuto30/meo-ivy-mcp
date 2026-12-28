@@ -222,7 +222,7 @@ class StudyEngine:
                 f"Nghĩa tiếng Việt: {correct_vi}\n"
                 f"Gợi ý ngữ cảnh: {c['ex']}\n"
                 f"CÁCH DẠY & ĐÁNH GIÁ TỪ CẦN HỌC QUA CÂU NGẮN (BẮT BUỘC): "
-                f"1) Đọc rõ từ '{c['w']}' + nghĩa tiếng Việt, rồi đặt 1 CÂU TIẾNG ANH DÀI 4 ĐẾN 6 TỪ chứa từ '{c['w']}' (TỐI THIỂU 4 TỪ, TUYỆT ĐỐI KHÔNG dùng cụm 1-2 từ vì micro tiếng Việt không phân biệt được câu 1-2 từ; ví dụ: 'I eat an apple today', 'My bag is very big') và mời Tuệ Nhi đọc cả câu đó. "
+                f"1) Đọc rõ từ '{c['w']}' + nghĩa tiếng Việt, sau đó đặt 1 CÂU TIẾNG ANH DÀI 4 ĐẾN 6 TỪ chứa từ '{c['w']}' (TỐI THIỂU 4 TỪ, TUYỆT ĐỐI KHÔNG dùng cụm 1-2 từ) VÀ BẮT BUỘC GIẢI NGHĨA TIẾNG VIỆT CẢ CÂU ĐÓ NGAY trước khi mời Tuệ Nhi đọc theo (ví dụ: 'I eat an apple today, nghĩa là hôm nay em ăn một quả táo. Em đọc cả câu này nhé!'). "
                 f"2) ĐÁNH GIÁ THẬT SỰ & CHỈ ĐÍCH DANH TỪ SAI: So sánh đúng chữ bé vừa đọc với từ '{c['w']}' — KHÔNG khen bừa và KHÔNG nói chung chung kiểu 'chưa đúng lắm'! "
                 f"Nếu đúng: xác nhận ngắn gọn rồi chuyển sang từ tiếp theo. "
                 f"Nếu từ '{c['w']}' bị đọc lệch thành từ khác (ví dụ cần đọc 'kind' nhưng máy nghe thành 'sky'): BẮT BUỘC nói rõ cặp đối chiếu theo mẫu '{c['w']} chứ không phải [từ sai bé vừa đọc]' (ví dụ: 'Em đọc thành sky rồi, từ đúng là kind chứ không phải sky nhé!'), đọc chậm mẫu '{c['w']}' 1 lần rồi cho bé đọc lại câu ngắn tối đa 1 lần nữa rồi đi tiếp. "
